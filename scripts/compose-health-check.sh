@@ -19,49 +19,38 @@ if [[ ! -f "$ENV_FILE" ]]; then
   exit 1
 fi
 
-TMP_ENV=".env.ci.$$"
-cp "$ENV_FILE" "$TMP_ENV"
+# A unique project name keeps CI cleanup separate from other runs and the
+# default Compose project in the same checkout.
+project_name="ci-health-$$-${RANDOM}-${RANDOM}"
+compose=(docker compose --project-name "$project_name" -f "$COMPOSE_FILE" --env-file "$ENV_FILE")
 
 cleanup() {
-  echo "Cleaning up containers and env file..."
-  docker compose -f "$COMPOSE_FILE" --env-file "$TMP_ENV" down -v || true
-  rm -f "$TMP_ENV"
+  local result=$?
+  trap - EXIT
+  if ! "${compose[@]}" down --volumes; then
+    echo "Could not clean up Compose project $project_name." >&2
+    if [[ $result -eq 0 ]]; then
+      result=1
+    fi
+  fi
+  if [[ $result -eq 0 ]]; then
+    echo "Integration health checks succeeded."
+  fi
+  exit "$result"
 }
 trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
-echo "Building and starting services from $COMPOSE_FILE"
-docker compose -f "$COMPOSE_FILE" --env-file "$TMP_ENV" up -d --build
-
-# Wait for all containers to be healthy (up to 120s)
-echo "Waiting for containers to become healthy..."
-START_TIME=$(date +%s)
-while true; do
-  HEALTHY=1
-  for status in $(docker compose -f "$COMPOSE_FILE" ps --format json | jq -r '.[].Health'); do
-    if [[ "$status" != "healthy" && "$status" != "null" ]]; then
-      HEALTHY=0
-      break
-    fi
-  done
-  if [[ $HEALTHY -eq 1 ]]; then
-    echo "All containers healthy."
-    break
-  fi
-  NOW=$(date +%s)
-  if (( NOW - START_TIME > 120 )); then
-    echo "Timeout waiting for containers to become healthy."
-    docker compose -f "$COMPOSE_FILE" ps
-    exit 2
-  fi
-  sleep 5
-done
+echo "Building services and waiting for readiness in $COMPOSE_FILE"
+"${compose[@]}" up --detach --build --wait --wait-timeout 120
 
 # Probe health endpoints (hard-coded based on detected ports in compose file)
 probe() {
   local url="$1"
   echo "Probing $url ..."
   for i in {1..24}; do
-    if curl -fsS "$url" >/dev/null 2>&1; then
+    if curl -fsS --connect-timeout 2 --max-time 5 "$url" >/dev/null 2>&1; then
       echo "Healthcheck passed: $url"
       return 0
     fi
@@ -80,5 +69,3 @@ fi
 if grep -q '5000:5000' "$COMPOSE_FILE"; then
   probe "http://localhost:5000/api/health"
 fi
-
-echo "Integration health checks succeeded."
