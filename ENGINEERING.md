@@ -2,14 +2,14 @@
 
 This snapshot includes the journal client and server, a second application tree under `FlappyJournal/`, and consciousness-related tests in `__tests__/`. The example below exercises the root server.
 
-## Read an incoming reply
+## Verify an incoming delivery
 
-[EmailContentExtractor](./server/email-content-extractor.ts) turns multipart form fields into a sender, subject, reply body, and optional thread reference. The first example supplies a display name and email address. A second example omits the sender field and supplies the sender in the envelope. The tests assert the returned values and check that message fields stay out of parser diagnostics.
+The Express route at `/api/webhook/sendgrid` uses multipart middleware to pass decoded form fields to [the webhook](./server/webhook-sendgrid.ts). The webhook also accepts JSON and raw multipart buffers. A valid message is saved before response generation. An unavailable response service leaves the saved message available, while an unknown sender produces no write.
 
-With Node.js 24 or later, run this from the repository root:
+With Node.js 24 or later, run both suites from the repository root:
 
 ```sh
-node --test test/email-content-extractor.test.mjs
+node --test test/email-content-extractor.test.mjs test/sendgrid-webhook.test.mjs
 ```
 
-The [two examples](./test/email-content-extractor.test.mjs) use synthetic messages and run offline with Node’s built-in test runner. They exercise the extraction boundary. A full delivery test would also need to observe an inbound provider event, persisted message and downstream reply.
+The [handler tests](./test/sendgrid-webhook.test.mjs) use the real parsing and routing function with an in-memory store and conversation service. They exercise normal forms, a browser-encoded binary form, JSON, invalid and legacy inputs, failed response generation, and privacy of handler diagnostics. These checks do not require provider credentials or a database.

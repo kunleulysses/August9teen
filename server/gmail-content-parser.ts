@@ -19,15 +19,6 @@ export class GmailContentParser {
     console.log('🔍 Gmail-specific content parsing started');
     console.log(`🔍 Buffer length: ${bufferString.length} characters`);
     
-    // Debug: Show field structure
-    const fieldMatches = bufferString.match(/Content-Disposition: form-data; name="([^"]+)"/g);
-    if (fieldMatches) {
-      console.log(`🔍 Available form fields: ${fieldMatches.map(m => {
-        const match = m.match(/name="([^"]+)"/);
-        return match ? match[1] : 'unknown';
-      }).join(', ')}`);
-    }
-    
     let sender = 'unknown@example.com';
     let subject = 'No Subject';
     let content = '';
@@ -41,7 +32,6 @@ export class GmailContentParser {
       const rawContent = textFieldMatch[1].trim();
       if (rawContent.length > 0) {
         content = this.cleanAndDecodeContent(rawContent);
-        console.log(`✅ Extracted content from text field (${content.length} chars): ${content.substring(0, 100)}...`);
       }
     }
     
@@ -60,7 +50,6 @@ export class GmailContentParser {
         const match = bufferString.match(pattern);
         if (match && match[1] && match[1].trim().length > 0) {
           content = this.cleanAndDecodeContent(match[1]);
-          console.log(`✅ Extracted content from alternative field (${content.length} chars): ${content.substring(0, 100)}...`);
           break;
         }
       }
@@ -82,7 +71,6 @@ export class GmailContentParser {
           const extractedContent = this.cleanAndDecodeContent(textPlainMatch[1]);
           if (extractedContent && extractedContent.length > 5) {
             content = extractedContent;
-            console.log(`✅ Extracted content from raw email text/plain (${content.length} chars): ${content.substring(0, 100)}...`);
           }
         }
         
@@ -123,7 +111,6 @@ export class GmailContentParser {
           
           if (messageLines.length > 0) {
             content = messageLines.join(' ').trim();
-            console.log(`✅ Extracted user content from email body (${content.length} chars): ${content.substring(0, 100)}...`);
           }
         }
       }
@@ -134,7 +121,6 @@ export class GmailContentParser {
       const emailFieldMatch = bufferString.match(/Content-Disposition: form-data; name="email"\r?\n\r?\n([^]*?)(?:\r?\n--[a-zA-Z0-9]+)/);
       if (emailFieldMatch && emailFieldMatch[1]) {
         content = this.extractFromRawEmail(emailFieldMatch[1]);
-        console.log(`✅ Extracted content from raw email: ${content.substring(0, 100)}...`);
       }
     }
     

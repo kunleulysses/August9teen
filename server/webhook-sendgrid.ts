@@ -1,91 +1,69 @@
-import { Request, Response } from "express";
+import type { Request, Response } from "express";
 import { EmailContentExtractor } from "./email-content-extractor";
 import { GmailContentParser } from "./gmail-content-parser";
 import { storage } from "./storage";
 
-/**
- * Enhanced SendGrid webhook handler with comprehensive content extraction
- */
-export async function handleSendGridWebhook(req: Request, res: Response) {
-  console.log('🔔 === SENDGRID WEBHOOK RECEIVED === 🔔');
-  console.log(`Request received at: ${new Date().toISOString()}`);
-  console.log(`Content-Type: ${req.headers['content-type']}`);
-  console.log(`Content-Length: ${req.headers['content-length']}`);
-  
-  try {
-    let extractedData: {
-      sender: string;
-      subject: string;
-      content: string;
-      inReplyTo?: string;
-    };
+type InboundMessage = ReturnType<typeof EmailContentExtractor.extractFromMultipart>;
 
-    // Handle different content types
-    const contentType = req.headers['content-type'] || '';
-    
-    if (contentType.includes('multipart/form-data')) {
-      console.log('📋 Processing multipart/form-data');
-      
-      // Handle multipart form data directly from req.body object  
-      if (req.body && typeof req.body === 'object' && Object.keys(req.body).length > 0) {
-        console.log('📊 Direct form data extraction SUCCESS');
-        console.log('Available fields:', Object.keys(req.body));
-        console.log('Raw form data:', JSON.stringify(req.body, null, 2));
-        
-        extractedData = {
-          sender: req.body.from || 'unknown@example.com',
-          subject: req.body.subject || 'No Subject', 
-          content: req.body.text || req.body.body || req.body.subject || '',
-          inReplyTo: req.body['in-reply-to'] || req.body.inReplyTo
-        };
-        
-        console.log(`✅ SUCCESSFUL Direct extraction:`, extractedData);
-      } else {
-        console.log('❌ Form data extraction failed, req.body:', req.body);
-        console.log('❌ req.body type:', typeof req.body);
-        console.log('❌ req.body keys:', req.body ? Object.keys(req.body) : 'no body');
-        
-        // Fallback to buffer parsing
-        const bufferString = req.body ? req.body.toString() : '';
-        console.log(`📊 Buffer fallback - length: ${bufferString.length} characters`);
-        
-        if (bufferString.length === 0) {
-          console.log('❌ Empty buffer received');
-          return res.status(400).json({ error: 'Empty request body' });
-        }
-        
-        extractedData = GmailContentParser.parseContent(bufferString);
+function formMessage(fields: Record<string, unknown>): InboundMessage {
+  const text = (key: string) => typeof fields[key] === 'string' ? fields[key] as string : '';
+  return {
+    sender: text('from') || 'unknown@example.com',
+    subject: text('subject') || 'No Subject',
+    content: text('text') || text('body') || text('plain') || text('body-plain') || text('subject'),
+    inReplyTo: text('in-reply-to') || text('inReplyTo') || undefined
+  };
+}
+
+async function multipartMessage(body: unknown, contentType: string): Promise<InboundMessage | null> {
+  if (Buffer.isBuffer(body) || typeof body === 'string') {
+    if (body.length === 0) return null;
+    if (/;\s*boundary=/i.test(contentType)) {
+      // Use the transport's actual boundary, including browser-generated hyphens.
+      const payload = typeof body === 'string' ? body : Uint8Array.from(body);
+      let form: FormData;
+      try {
+        form = await new globalThis.Response(payload, { headers: { 'Content-Type': contentType } }).formData();
+      } catch {
+        return null;
       }
-      
-    } else if (contentType.includes('application/json')) {
-      console.log('📋 Processing JSON webhook data');
-      const data = req.body;
-      
+      const fields = Object.fromEntries(form);
+      if (['text', 'body', 'plain', 'body-plain'].some(key => typeof fields[key] === 'string' && fields[key])) {
+        return formMessage(fields);
+      }
+    }
+    // Retain support for the existing raw-email and HTML-only representations.
+    return GmailContentParser.parseContent(body.toString());
+  }
+  if (body && typeof body === 'object' && !Array.isArray(body) && Object.keys(body).length) {
+    return formMessage(body as Record<string, unknown>);
+  }
+  return null;
+}
+
+/** Handle SendGrid Inbound Parse deliveries, including middleware-decoded forms. */
+export async function handleSendGridWebhook(req: Request, res: Response) {
+  try {
+    const contentType = req.headers['content-type'] || '';
+    let extractedData: InboundMessage;
+    if (contentType.toLowerCase().includes('multipart/form-data')) {
+      const parsed = await multipartMessage(req.body, contentType);
+      if (!parsed) return res.status(400).json({ error: 'Empty or invalid multipart request body' });
+      extractedData = parsed;
+    } else if (contentType.toLowerCase().includes('application/json')) {
+      const data = req.body || {};
       extractedData = {
         sender: data.from || data.sender?.email || 'unknown@example.com',
         subject: data.subject || 'No Subject',
         content: data.text || data.body || '',
         inReplyTo: data.headers?.['In-Reply-To'] || data['in-reply-to']
       };
-      
     } else {
-      console.log('📋 Processing raw/unknown content type');
-      const rawBody = req.body ? req.body.toString() : '';
-      
-      // Try to extract from raw body
-      extractedData = EmailContentExtractor.extractFromMultipart(rawBody);
+      extractedData = EmailContentExtractor.extractFromMultipart(req.body ? req.body.toString() : '');
     }
-    
-    console.log(`✅ Content extracted:`, {
-      sender: extractedData.sender,
-      subject: extractedData.subject,
-      contentLength: extractedData.content.length,
-      contentPreview: extractedData.content.substring(0, 100),
-      inReplyTo: extractedData.inReplyTo
-    });
-    
+
     // Validate extracted content
-    if (!extractedData.content || extractedData.content.trim().length === 0) {
+    if (typeof extractedData.sender !== 'string' || typeof extractedData.content !== 'string' || !extractedData.content.trim()) {
       console.log('❌ No meaningful content extracted from email');
       return res.status(400).json({ 
         error: 'No content could be extracted from the email',
@@ -99,23 +77,21 @@ export async function handleSendGridWebhook(req: Request, res: Response) {
     
     // Find user by email
     const emailAddress = extractedData.sender.toLowerCase();
-    let user;
     
     // Try to extract email from "Name <email@domain.com>" format
     const emailMatch = emailAddress.match(/<([^>]+)>/);
     const cleanEmail = emailMatch ? emailMatch[1] : emailAddress;
     
-    user = await storage.getUserByEmail(cleanEmail);
+    const user = await storage.getUserByEmail(cleanEmail);
     
     if (!user) {
-      console.log(`❌ No user found for email: ${cleanEmail}`);
+      console.log('No journal user matched this incoming email');
       return res.status(404).json({ 
         error: 'User not found for email address',
         email: cleanEmail
       });
     }
     
-    console.log(`✅ Found user: ${user.username} (ID: ${user.id})`);
     
     // Save the inbound email
     const savedEmail = await storage.createEmail({
@@ -151,7 +127,7 @@ export async function handleSendGridWebhook(req: Request, res: Response) {
         }
       });
     } catch (conversationError: any) {
-      console.error('❌ Error in conversation processing:', conversationError);
+      console.error('Response generation failed after inbound email was stored');
       
       // Still return success for email processing even if conversation fails
       return res.json({
@@ -168,7 +144,7 @@ export async function handleSendGridWebhook(req: Request, res: Response) {
     }
     
   } catch (error: any) {
-    console.error('❌ Error processing SendGrid webhook:', error);
+    console.error('Could not process the incoming email');
     return res.status(500).json({
       success: false,
       error: 'Internal server error processing email',
