@@ -31,23 +31,20 @@ export class EmailContentExtractor {
       const fromField = fromMatch[1].trim();
       const emailMatch = fromField.match(/<([^>]+)>/);
       sender = emailMatch ? emailMatch[1] : fromField;
-      console.log(`🔍 Extracted sender from 'from' field: ${sender}`);
     } else if (envelopeMatch && envelopeMatch[1]) {
       try {
         const envelope = JSON.parse(envelopeMatch[1].trim());
         if (envelope.from) {
           sender = envelope.from;
-          console.log(`🔍 Extracted sender from envelope: ${sender}`);
         }
-      } catch (error) {
-        console.warn('Failed to parse envelope:', error);
+      } catch {
+        console.warn('Failed to parse envelope');
       }
     }
     
     // Extract subject
     if (subjectMatch && subjectMatch[1]) {
       subject = subjectMatch[1].trim();
-      console.log(`🔍 Extracted subject: ${subject}`);
     }
     
     // Extract content using multiple strategies
@@ -56,7 +53,7 @@ export class EmailContentExtractor {
     // Extract In-Reply-To
     inReplyTo = this.extractInReplyTo(bufferString);
     
-    console.log(`🔍 Extracted - Sender: ${sender}, Subject: ${subject}, Content length: ${content.length}`);
+    console.log(`Email content extracted (${content.length} characters)`);
     
     return { sender, subject, content, inReplyTo };
   }
@@ -107,7 +104,6 @@ export class EmailContentExtractor {
       const match = bufferString.match(pattern);
       if (match && match[1] && match[1].trim().length > 0) {
         const content = this.cleanContent(match[1]);
-        console.log(`🔍 Strategy 1 found content: ${content.substring(0, 100)}...`);
         return content;
       }
     }
@@ -131,7 +127,6 @@ export class EmailContentExtractor {
     const quotedPrintableMatch = rawEmail.match(/Content-Transfer-Encoding: quoted-printable\r?\n\r?\n([^]*?)(?:\r?\n\r?\nOn.*wrote:|--|\r?\n\r?\n$)/);
     if (quotedPrintableMatch && quotedPrintableMatch[1]) {
       const content = this.decodeQuotedPrintable(quotedPrintableMatch[1]);
-      console.log(`🔍 Strategy 2 found quoted-printable content: ${content.substring(0, 100)}...`);
       return content;
     }
     
@@ -171,7 +166,6 @@ export class EmailContentExtractor {
     
     if (bodyLines.length > 0) {
       const content = this.cleanContent(bodyLines.join('\n'));
-      console.log(`🔍 Strategy 2 found email body content: ${content.substring(0, 100)}...`);
       return content;
     }
     
@@ -226,7 +220,6 @@ export class EmailContentExtractor {
              trimmed.match(/[a-zA-Z]{4,}/) && // Has substantial text
              (trimmed.includes(' ') || trimmed.length > 30))) { // Has spaces or is long
           inEmailBody = true;
-          console.log(`🔍 Found start of email body: ${trimmed.substring(0, 50)}...`);
         }
       }
       
@@ -265,7 +258,6 @@ export class EmailContentExtractor {
     if (contentLines.length > 0) {
       const content = contentLines.join('\n').trim();
       console.log(`🔍 Aggressive extraction found ${contentLines.length} content lines`);
-      console.log(`🔍 Sample content: ${content.substring(0, 150)}...`);
       return content;
     }
     
