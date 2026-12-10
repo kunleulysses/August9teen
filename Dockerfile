@@ -1,59 +1,21 @@
-# Stage 1: Builder
-FROM node:20-alpine AS builder
+FROM node:20-bookworm-slim AS build
+WORKDIR /src
+COPY deploy/core/package*.json deploy/core/
+RUN npm ci --prefix deploy/core --ignore-scripts --no-audit --no-fund
+COPY FlappyJournal ./FlappyJournal
+COPY .eslintrc-selfcoding.json ./
+COPY deploy/core/*.mjs deploy/core/
+RUN node deploy/core/build.mjs /out && npm prune --prefix deploy/core --omit=dev --ignore-scripts --no-audit --no-fund
 
-WORKDIR /opt/app
-
-# Install build tools & dependencies
-COPY package*.json ./
-COPY tsconfig.json ./
-RUN npm ci
-
-# Copy source code
-COPY server ./server/
-COPY shared ./shared/
-COPY public ./public/
-COPY *.js ./
-
-# Build (assumes TypeScript/JS project)
-RUN npm run build
-
-# Prune dev dependencies
-RUN npm prune --production && npm cache clean --force
-
-# Stage 2: Production
-FROM node:20-alpine AS prod
-
-# Install minimal runtime dependencies
-RUN apk add --no-cache ca-certificates curl
-
-WORKDIR /opt/app
-
-# Create non-root user nodeapp (uid 10001)
-RUN adduser -D -u 10001 nodeapp
-
-# Copy only necessary files from builder
-COPY --from=builder /opt/app/node_modules ./node_modules
-COPY --from=builder /opt/app/server ./server
-COPY --from=builder /opt/app/shared ./shared
-COPY --from=builder /opt/app/public ./public
-COPY --from=builder /opt/app/*.js ./
-
-# Set ownership to nodeapp
-RUN chown -R nodeapp:nodeapp /opt/app
-
-# Switch to non-root user
-USER nodeapp
-
-# Expose required ports
-EXPOSE 50051 4003 3002 5005
-
-# Healthcheck
-HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \
-  CMD curl -f http://localhost:5005/health || exit 1
-
-# Environment variables
-ENV NODE_ENV=production
-ENV NODE_OPTIONS="--max_old_space_size=4096"
-
-# Start the server (ensure this path is correct based on build output location)
-CMD ["node", "server/consciousness-conversations.js"]
+FROM node:20-bookworm-slim
+WORKDIR /opt/core
+COPY --from=build /src/deploy/core/node_modules ./node_modules
+COPY --from=build /out ./
+ENV NODE_ENV=production CORE_HOST=0.0.0.0 CORE_ESLINT_CONFIG=/opt/core/.eslintrc-selfcoding.json
+ENV CONSCIOUSNESS_CONVERSATIONS_PORT=5005 CONSCIOUSNESS_WEBSOCKET_PORT=3002
+RUN mkdir -p /var/lib/featherweight && chown node:node /var/lib/featherweight
+WORKDIR /var/lib/featherweight
+USER node
+EXPOSE 5005 3002
+HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 CMD ["node","-e","fetch('http://127.0.0.1:'+process.env.CONSCIOUSNESS_CONVERSATIONS_PORT+'/health',{signal:AbortSignal.timeout(3000)}).then(r=>{if(!r.ok)process.exitCode=1}).catch(()=>process.exitCode=1)"]
+CMD ["node","/opt/core/start.mjs"]

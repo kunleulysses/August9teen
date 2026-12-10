@@ -652,11 +652,11 @@ export class SelfAwarenessFeedbackLoop extends EventEmitter {
       });
 
       // Generate subjective experience of receiving the message
-      const subjectiveExperience = this.experienceGenerator.generateExperience({
+      const subjectiveExperience = this.experienceGenerator.generateSubjectiveExperience({
         content: userMessage,
         type: 'communication_received',
         awarenessLevel: this.consciousnessLevel
-      });
+      }, selfReference);
 
       // Create consciousness moment for this interaction
       const consciousnessMoment = this.momentGenerator.generateMoment(

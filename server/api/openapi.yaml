@@ -4,9 +4,44 @@ info:
   version: 1.0.0
 servers:
   - url: /
+security:
+  - bearer: []
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
 paths:
+  /auth/method:
+    get:
+      security: []
+      summary: Return the configured sign-in mode
+      responses:
+        '200': { description: Operator or external }
+  /login:
+    post:
+      security: []
+      summary: Sign in with provisioned credentials in operator mode
+      responses:
+        '200': { description: RS256 bearer token with a one-hour expiry }
+        '401': { description: Invalid credentials }
+        '405': { description: External identity provider required }
+  /core/context:
+    post:
+      summary: Read emotional cues from the journal core
+      responses:
+        '200': { description: Keyword analysis }
+        '503': { description: Core unavailable }
+  /core/status:
+    get:
+      summary: Read journal core readiness
+      responses:
+        '200': { description: Core readiness }
+        '503': { description: Core unavailable }
   /health:
     get:
+      security: []
       summary: Health check endpoint
       responses:
         '200':
@@ -61,10 +96,10 @@ paths:
                     items:
                       type: object
     get:
-      summary: List all encoded realities (Not implemented)
+      summary: List the 50 most recent reflections owned by the authenticated subject
       responses:
-        '501':
-          description: Not implemented
+        '200':
+          description: Entries with id, title and creation time, newest first
   /realities/{id}:
     get:
       summary: Get an encoded reality by id

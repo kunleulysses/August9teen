@@ -2,7 +2,7 @@
  * LevelDB SpiralStorageAdapter implementation.
  */
 import { SpiralStorageAdapter } from './SpiralStorageAdapter.js';
-import level from 'level';
+import { Level } from 'level';
 
 class LevelSpiralAdapter extends SpiralStorageAdapter {
   constructor(dbPath = process.env.SPIRAL_DB_PATH || './spiraldb') {
@@ -11,13 +11,14 @@ class LevelSpiralAdapter extends SpiralStorageAdapter {
     this.db = null;
   }
   async init() {
-    if (!this.db) this.db = level(this.dbPath, { valueEncoding: 'json' });
+    if (!this.db) this.db = new Level(this.dbPath, { valueEncoding: 'json' });
+    await this.db.open();
   }
   async get(key) {
     try {
       return await this.db.get(key);
     } catch (e) {
-      if (e.notFound) return undefined;
+      if (e.code === 'LEVEL_NOT_FOUND') return undefined;
       throw e;
     }
   }
@@ -29,7 +30,7 @@ class LevelSpiralAdapter extends SpiralStorageAdapter {
   }
   async keys(prefix = '') {
     const keys = [];
-    for await (const k of this.db.createKeyStream({ gte: prefix, lte: prefix + '\xff' })) {
+    for await (const k of this.db.keys({ gte: prefix, lte: prefix + '\xff' })) {
       keys.push(k);
     }
     return keys;

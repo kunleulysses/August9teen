@@ -21,6 +21,11 @@ fi
 
 # A unique project name keeps CI cleanup separate from other runs and the
 # default Compose project in the same checkout.
+if [[ "$(basename "$COMPOSE_FILE")" == docker-compose.api.yml && "$ENV_FILE" == .env.example ]]; then
+  # Only the public half of this disposable test issuer is consumed by the API.
+  API_JWT_PUBLIC_KEY=$(openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 2>/dev/null | openssl pkey -pubout)
+  export API_JWT_PUBLIC_KEY API_JWT_ISSUER='https://identity.example.test' API_JWT_AUDIENCE='compose-health'
+fi
 project_name="ci-health-$$-${RANDOM}-${RANDOM}"
 compose=(docker compose --project-name "$project_name" -f "$COMPOSE_FILE" --env-file "$ENV_FILE")
 

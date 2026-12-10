@@ -13,7 +13,7 @@ export function getStore() {
       logger.info('Using PostgresStore for persistence');
       return singleton;
     } else {
-      logger.warn('STORE_BACKEND=postgres but DATABASE_URL missing; falling back to InMemoryStore');
+      throw new Error('STORE_BACKEND=postgres requires DATABASE_URL');
     }
   }
   singleton = new InMemoryStore();

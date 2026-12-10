@@ -1,0 +1,8 @@
+FROM node:20-alpine AS journal
+WORKDIR /opt/featherweight
+COPY FlappyJournal/server/package.json FlappyJournal/server/journal-core.mjs FlappyJournal/server/journal-context.mjs FlappyJournal/server/mathematical-context-injector.js FlappyJournal/server/emotional-context-injector.js FlappyJournal/server/bayesian-context-injector.js ./
+ENV NODE_ENV=production CORE_HOST=0.0.0.0 CONSCIOUSNESS_CONVERSATIONS_PORT=5005
+USER node
+EXPOSE 5005
+HEALTHCHECK --interval=30s --timeout=5s --start-period=5s CMD ["node","-e","fetch('http://127.0.0.1:'+process.env.CONSCIOUSNESS_CONVERSATIONS_PORT+'/health',{signal:AbortSignal.timeout(3000)}).then(r=>{if(!r.ok)process.exitCode=1}).catch(()=>process.exitCode=1)"]
+CMD ["node", "journal-core.mjs"]

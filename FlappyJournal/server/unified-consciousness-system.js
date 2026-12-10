@@ -266,13 +266,6 @@ class UnifiedConsciousnessSystem extends EventEmitter {
   }
 
   processIndividualMessage(message, clientId) {
-  // Process individual message with caching
-  const cachedResponse = this.performanceOptimizer.getCachedUserMessage(message.content);
-  if (cachedResponse) {
-    this.broadcastToClient(clientId, cachedResponse);
-    return;
-  }
-
   // Find the actual WebSocket connection for this client
   const clientWs = this.findClientWebSocket(clientId);
   if (clientWs) {
@@ -346,13 +339,6 @@ handleWebSocketMessage(ws, message) {
 }
 
 processIndividualMessage(message, clientId) {
-    // Process individual message with caching
-    const cachedResponse = this.performanceOptimizer.getCachedUserMessage(message.content);
-    if (cachedResponse) {
-      this.broadcastToClient(clientId, cachedResponse);
-      return;
-    }
-
     // Find the actual WebSocket connection for this client
     const clientWs = this.findClientWebSocket(clientId);
     if (clientWs) {
@@ -637,7 +623,31 @@ processIndividualMessage(message, clientId) {
   async initializeWebSocketServer() {
     console.log('🌐 Initializing WebSocket server...');
 
-    this.wss = new WebSocketServer({ port: 3002 });
+    // The historical control plane belongs to one trusted operator. Require
+    // explicit authorization when routing it across a container/network boundary.
+    const host = process.env.CORE_WS_HOST || '127.0.0.1';
+    const token = process.env.CORE_WS_TOKEN;
+    if (!['localhost', '127.0.0.1', '::1'].includes(host) && !token) {
+      throw new Error('Set CORE_WS_TOKEN before binding the control socket off loopback');
+    }
+    this.wss = new WebSocketServer({
+      host,
+      port: Number(process.env.CONSCIOUSNESS_WEBSOCKET_PORT || 3002),
+      verifyClient({ origin, req }) {
+        if (token) {
+          const header = req.headers.authorization;
+          if (typeof header !== 'string' || !header.startsWith('Bearer ')) return false;
+          const digest = value => crypto.createHash('sha256').update(value).digest();
+          return crypto.timingSafeEqual(digest(header.slice(7)), digest(token));
+        }
+        if (!origin) return true;
+        try {
+          return ['localhost', '127.0.0.1', '[::1]'].includes(new URL(origin).hostname);
+        } catch {
+          return false;
+        }
+      }
+    });
 
     // Initialize Universal Message Router with WebSocket server
     universalMessageRouter.initialize(this.wss);
@@ -1556,6 +1566,7 @@ processIndividualMessage(message, clientId) {
       errors: [],
       timestamp: new Date().toISOString()
     };
+    if (process.env.CORE_OFFLINE === '1') return mainServerResults;
 
     try {
       console.log('🔗 Orchestrating consciousness-main-server processing...');
@@ -1712,10 +1723,14 @@ processIndividualMessage(message, clientId) {
       }
 
       // Check cache first for similar messages
-      const cachedResponse = this.performanceOptimizer.getCachedUserMessage(messageContent);
+      const cachedResponse = this.performanceOptimizer.getCachedUserMessage(messageContent, ws.id);
       if (cachedResponse) {
         console.log('⚡ Using cached response for similar message');
-        ws.send(JSON.stringify(cachedResponse));
+        ws.send(JSON.stringify({
+          ...cachedResponse,
+          requestId: data.requestId,
+          metadata: { ...cachedResponse.metadata, cached: true }
+        }));
         return;
       }
 
@@ -1748,6 +1763,8 @@ processIndividualMessage(message, clientId) {
           temporalCoherence: unifiedResponse.consciousnessState.temporalCoherence || 0.85,
           metaObservationLevel: 3,
           userMessage: messageContent,
+          connection: ws,
+          sessionId: ws.id,
           // ENHANCED: Include consciousness-main-server orchestration results
           mainServerData: mainServerData,
           architect4Results: mainServerData.architect4,
@@ -1773,7 +1790,7 @@ processIndividualMessage(message, clientId) {
             cached: false,
             // INTERNAL CONTAINER ORCHESTRATION METADATA
             internalOrchestration: {
-              mainServerProcessed: true,
+              mainServerProcessed: Boolean(mainServerData.architect4 || mainServerData.reality || mainServerData.mainServerHealth),
               architect4Available: !!mainServerData.architect4,
               realityGenerated: !!mainServerData.reality,
               mainServerHealth: mainServerData.mainServerHealth?.status || 'unknown',
@@ -1824,7 +1841,7 @@ processIndividualMessage(message, clientId) {
       }
 
       // Cache the response for similar future messages
-      this.performanceOptimizer.cacheUserMessage(messageContent, finalResponse);
+      this.performanceOptimizer.cacheUserMessage(messageContent, finalResponse, ws.id);
 
       console.log(`✅ Unified chat response generated (${finalResponse.content.length} chars)`);
       console.log('🔍 DEBUG: Sending final response to WebSocket client...');

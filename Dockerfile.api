@@ -1,43 +1,27 @@
-# --- Builder stage ---
 FROM node:20-alpine AS builder
-
 WORKDIR /build
 
-# Install system utilities for building native modules if necessary
-RUN apk add --no-cache python3 make g++ curl bash git
+# The API uses plain JavaScript and a small shared TypeScript bootstrap.
+# Its dependency lock deliberately excludes the monorepo's database postinstall.
+COPY server/api/package.json server/api/package-lock.json ./
+RUN npm ci --ignore-scripts --no-audit --no-fund
+COPY shared/secretBootstrap.ts shared/loadSecret.ts ./shared/
+RUN ./node_modules/.bin/esbuild shared/secretBootstrap.ts --bundle --platform=node --target=node20 --format=esm --outfile=shared/secretBootstrap.js \
+    && npm prune --omit=dev --ignore-scripts --no-audit --no-fund
 
-# Copy only the files needed for dependency install and build
-COPY package*.json ./
-COPY tsconfig.json ./
-COPY server/api ./server/api
-COPY shared ./shared
-
-# Install all dependencies and build
-RUN npm ci \
-  && npm run build \
-  && npm prune --production \
-  && npm cache clean --force
-
-# --- Production stage ---
 FROM node:20-alpine AS prod
-
-# Create a dedicated non-root user (uid 10001)
-RUN addgroup -g 10001 nodeapp && adduser -D -u 10001 -G nodeapp nodeapp
-
+ENV NODE_ENV=production
 WORKDIR /app
-
-# Copy only production node_modules and built app code from builder
+RUN addgroup -g 10001 nodeapp && adduser -D -u 10001 -G nodeapp nodeapp
 COPY --from=builder /build/node_modules ./node_modules
-COPY --from=builder /build/server/api ./server/api
-COPY --from=builder /build/shared ./shared
-COPY --from=builder /build/package*.json ./
-
-# Switch to non-root user
+COPY --from=builder /build/package.json ./package.json
+COPY --from=builder /build/shared/secretBootstrap.js ./shared/secretBootstrap.js
+COPY server/api ./server/api
+COPY server/common ./server/common
+COPY server/consciousness/persistence/InMemoryStore.js server/consciousness/persistence/PostgresStore.js ./server/consciousness/persistence/
+COPY server/consciousness/dna-sigil-reality-encoding.js ./server/consciousness/
 USER 10001:10001
-
 EXPOSE 3000
-
 HEALTHCHECK --interval=30s --timeout=10s --start-period=30s --retries=3 \
-  CMD curl -f http://localhost:3000/health || exit 1
-
+    CMD ["node", "--input-type=module", "-e", "try { const r = await fetch('http://127.0.0.1:' + (process.env.PORT || 3000) + '/health', { signal: AbortSignal.timeout(5000) }); process.exitCode = r.ok && (await r.json()).status === 'ok' ? 0 : 1; } catch { process.exitCode = 1; }"]
 CMD ["node", "server/api/server.js"]

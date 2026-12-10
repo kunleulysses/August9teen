@@ -1,5 +1,7 @@
 # 🕊️ Featherweight – A Private AI Companion for Emotional Wellness
 
+**Try the local journal.** Sign in, write a reflection, get a keyword-based emotional cue, then reopen the entry after restarting the API. The browser, API, core and PostgreSQL run on your own machine. [Setup and end-to-end test](docs/local-journal.md).
+
 Featherweight is a lightweight journaling and conversation assistant powered by uncensored large language models. It’s designed to help users reflect, heal, and grow — with privacy, personality, and emotional depth at its core.
 
 Flappy, the companion at the heart of Featherweight, is a mystical, emotionally intelligent character trained on therapeutic practices and user memory. It evolves with the user and appears across platforms: web, email, SMS, and eventually physical plush toys and mobile apps.

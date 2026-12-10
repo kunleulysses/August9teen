@@ -3,7 +3,7 @@ import app from '../../server/api/server.js';
 
 describe('Prometheus metrics endpoint', () => {
   it('GET /metrics with token returns metrics', async () => {
-    const login = await request(app).post('/login').send({ user: 'test' });
+    const login = await request(app).post('/login').send({ user: 'test', password: process.env.JOURNAL_TEST_PASSWORD });
     const token = login.body.token;
     const res = await request(app)
       .get('/metrics')

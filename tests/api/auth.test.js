@@ -8,7 +8,7 @@ describe('Auth API', () => {
   });
 
   it('POST /login returns RS256 token; token works for POST /realities', async () => {
-    const login = await request(app).post('/login').send({ user: 'test' });
+    const login = await request(app).post('/login').send({ user: 'test', password: process.env.JOURNAL_TEST_PASSWORD });
     expect(login.status).toBe(200);
     expect(login.body.token).toBeDefined();
     // RS256 JWT tokens have 3 parts

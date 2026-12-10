@@ -1,0 +1,13 @@
+# Include parent directories while excluding all unlisted children.
+**
+!Dockerfile.journal-core
+!FlappyJournal/
+FlappyJournal/*
+!FlappyJournal/server/
+FlappyJournal/server/*
+!FlappyJournal/server/bayesian-context-injector.js
+!FlappyJournal/server/emotional-context-injector.js
+!FlappyJournal/server/journal-context.mjs
+!FlappyJournal/server/journal-core.mjs
+!FlappyJournal/server/mathematical-context-injector.js
+!FlappyJournal/server/package.json

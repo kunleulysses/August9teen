@@ -14,7 +14,7 @@ export class CodeAnalyzer {
         
         this.eslint = new ESLint({
             useEslintrc: false,
-            overrideConfigFile: path.resolve(process.cwd(), '.eslintrc-selfcoding.json')
+            overrideConfigFile: process.env.CORE_ESLINT_CONFIG || path.resolve(process.cwd(), '.eslintrc-selfcoding.json')
         });
     }
 

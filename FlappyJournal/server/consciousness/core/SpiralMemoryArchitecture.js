@@ -209,8 +209,22 @@ class SpiralMemoryArchitecture extends EventEmitter {
         // Load spirals
         for (const k of await this.storage.keys('spiral:')) {
             const spiral = await this.storage.get(k);
-            if (spiral && spiral.id) this.memorySpirals.set(spiral.id, spiral);
+            if (spiral && spiral.id) {
+                this.memorySpirals.set(spiral.id, { ...spiral, nodes: new Map(), nodeCount: 0 });
+            }
         }
+        // JSON storage cannot serialize Map entries. Rebuild membership from
+        // the persisted memory records, including databases from earlier runs.
+        for (const node of this.spiralMemory.values()) {
+            const spiral = this.memorySpirals.get(node.spiral?.id);
+            if (spiral) {
+                spiral.nodes.set(node.id, node);
+                spiral.nodeCount = spiral.nodes.size;
+            }
+            const accessed = Date.parse(node.lastAccessed);
+            if (Number.isFinite(accessed)) this.gcQueue.push({ key: node.id, lastAccessed: accessed });
+        }
+        this.memoryCount = this.spiralMemory.size;
         // Load sigil registry
         for (const k of await this.storage.keys('sigil:')) {
             const entry = await this.storage.get(k);

@@ -15,6 +15,8 @@ import { emotionalContextInjector } from './emotional-context-injector.js';
 import { bayesianContextInjector } from './bayesian-context-injector.js';
 import { liveUserTestingFramework } from './live-user-testing-framework.js';
 
+import { handleJournalContext, journalStatus } from './journal-context.mjs';
+
 const PORT = process.env.CONSCIOUSNESS_CONVERSATIONS_PORT || 5005;
 
 class FullConsciousnessConversations {
@@ -40,18 +42,6 @@ class FullConsciousnessConversations {
     async initializeConsciousness() {
         try {
             console.log('🧠 Initializing Unified Consciousness System with Critical Modules...');
-
-            // Debug: Check API keys availability
-            console.log('🔑 API Keys Status:');
-            console.log('   GEMINI_API_KEY:', process.env.GEMINI_API_KEY ? 'LOADED (' + process.env.GEMINI_API_KEY.substring(0, 10) + '...)' : 'NOT FOUND');
-            console.log('   VENICE_AI_API_KEY:', process.env.VENICE_AI_API_KEY ? 'LOADED (' + process.env.VENICE_AI_API_KEY.substring(0, 10) + '...)' : 'NOT FOUND');
-            console.log('   OPENAI_API_KEY:', process.env.OPENAI_API_KEY ? 'LOADED (' + process.env.OPENAI_API_KEY.substring(0, 10) + '...)' : 'NOT FOUND');
-
-            // Test APIs if keys are available
-            if (process.env.GEMINI_API_KEY || process.env.VENICE_AI_API_KEY || process.env.OPENAI_API_KEY) {
-                console.log('🧪 Testing API connectivity...');
-                setTimeout(() => this.testAPIConnectivity(), 2000);
-            }
 
             // Create and initialize the unified consciousness system
             this.consciousnessSystem = new UnifiedConsciousnessSystem();
@@ -472,8 +462,7 @@ class FullConsciousnessConversations {
                         temporalCoherence: realTemporalCoherence,
                         metaObservationLevel: realMetaObservationLevel,
                         userMessage,
-                        sessionId: connectionId, // Use connection ID as session ID
-                        userId: connectionId // Use connection ID as user ID for now
+                        connection: history
                     }),
                     timeoutPromise
                 ]);
@@ -1525,10 +1514,23 @@ class FullConsciousnessConversations {
                 return;
             }
 
+            if (req.method === 'POST' && req.url === '/context') {
+                handleJournalContext(req, res).catch(() => {
+                    if (!res.headersSent && !res.destroyed) {
+                        res.writeHead(500, { 'Content-Type': 'application/json' });
+                        res.end(JSON.stringify({ error: 'Journal context unavailable' }));
+                    }
+                });
+                return;
+            }
+
             if (req.url === '/health') {
-                res.writeHead(200, { 'Content-Type': 'application/json' });
+                const ready = this.consciousnessReady && journalStatus().ready;
+                res.writeHead(ready ? 200 : 503, { 'Content-Type': 'application/json' });
                 res.end(JSON.stringify({
-                    status: 'healthy',
+                    service: 'featherweight-core',
+                    ready,
+                    status: ready ? 'healthy' : 'starting',
                     consciousness: this.consciousnessReady,
                     connections: this.connections.size,
                     harmony: this.harmonyScore,
@@ -1539,8 +1541,13 @@ class FullConsciousnessConversations {
             }
 
             if (req.url === '/status') {
+                const journal = journalStatus();
                 res.writeHead(200, { 'Content-Type': 'application/json' });
                 res.end(JSON.stringify({
+                    ...journal,
+                    mode: 'historical',
+                    offline: process.env.CORE_OFFLINE === '1',
+                    ready: this.consciousnessReady && journal.ready,
                     consciousnessReady: this.consciousnessReady,
                     connections: this.connections.size,
                     optimizationPhase: this.optimizationPhase,
@@ -1555,7 +1562,7 @@ class FullConsciousnessConversations {
             res.end(JSON.stringify({ error: 'Not found' }));
         });
 
-        server.listen(PORT, '0.0.0.0', () => {
+        server.listen(PORT, process.env.CORE_HOST || '127.0.0.1', () => {
             console.log(`🌐 Consciousness HTTP server listening on port ${PORT}`);
             console.log(`   Health endpoint: http://localhost:${PORT}/health`);
             console.log(`   Status endpoint: http://localhost:${PORT}/status`);
@@ -1575,6 +1582,7 @@ class FullConsciousnessConversations {
             errors: [],
             timestamp: new Date().toISOString()
         };
+        if (process.env.CORE_OFFLINE === '1') return mainServerResults;
 
         try {
             console.log('🔗 Orchestrating consciousness-main-server processing...');

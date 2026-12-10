@@ -1,3 +1,4 @@
+/**
  * DNA-Sigil Reality Encoding System
  * Revolutionary system for encoding entire realities with DNA-sigil patterns
  * Enables reality evolution, self-healing, and inter-reality interactions

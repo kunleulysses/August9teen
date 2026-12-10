@@ -5,21 +5,28 @@ on:
     paths:
       - 'server/**'
       - 'Dockerfile.api'
+      - 'Dockerfile.api.dockerignore'
+      - 'shared/loadSecret.ts'
+      - 'shared/secretBootstrap.ts'
 jobs:
+  release-checks:
+    uses: ./.github/workflows/ci.yml
+
   build:
+    needs: release-checks
     runs-on: ubuntu-latest
     permissions:
       packages: write
       contents: read
     steps:
-      - uses: actions/checkout@v3
-      - uses: docker/setup-buildx-action@v2
-      - uses: docker/login-action@v2
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - uses: docker/build-push-action@v4
+      - uses: docker/build-push-action@v6
         with:
           context: .
           file: Dockerfile.api
