@@ -286,16 +286,18 @@ class PerformanceOptimizer extends EventEmitter {
   /**
    * Cache user message processing
    */
-  cacheUserMessage(userMessage, response) {
-    const key = this.generateCacheKey(userMessage, 'user_message');
+  cacheUserMessage(userMessage, response, clientId) {
+    if (!clientId) return;
+    const key = this.generateCacheKey({ clientId, userMessage }, 'user_message');
     this.setCache(key, response, this.cacheConfig.userMessageTTL);
   }
 
   /**
    * Get cached user message response
    */
-  getCachedUserMessage(userMessage) {
-    const key = this.generateCacheKey(userMessage, 'user_message');
+  getCachedUserMessage(userMessage, clientId) {
+    if (!clientId) return null;
+    const key = this.generateCacheKey({ clientId, userMessage }, 'user_message');
     return this.getCache(key);
   }
 

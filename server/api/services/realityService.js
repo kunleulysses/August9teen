@@ -1,17 +1,27 @@
-import { storeFactory } from '../../common/storeFactory.js';
-import logger from '../../common/logger.js';
+import { createHash, randomUUID } from 'node:crypto';
+import { getStore } from '../../common/storeFactory.js';
+import { InMemoryStore } from '../../consciousness/persistence/InMemoryStore.js';
 import { DNASigilRealityEncoding } from '../../consciousness/dna-sigil-reality-encoding.js';
 
-const encoder = new DNASigilRealityEncoding({
-  logger,
-  store: storeFactory(),
-});
+function prefix(identity) {
+  const key = createHash('sha256').update(JSON.stringify([identity.iss, identity.sub])).digest('hex');
+  return 'reflection:' + key + ':';
+}
 
 export default {
-  async encodeReality(reality) {
-    return await encoder.encodeRealityWithDNASigil(reality);
+  async encodeReality(identity, reality) {
+    // The encoder has working maps for each new reality. Commit the finished
+    // record, including the submitted data, in one write under its owner's key.
+    const encoder = new DNASigilRealityEncoding({ store: new InMemoryStore() });
+    const encoded = await encoder.encodeRealityWithDNASigil({ ...reality, id: randomUUID() });
+    const record = { ...encoded, originalRealityId: reality.id, data: reality.data ?? null };
+    await getStore().set(prefix(identity) + record.id, record);
+    return record;
   },
-  async getEncodedReality(id) {
-    return await encoder.getEncodedReality(id);
+  getEncodedReality(identity, id) {
+    return getStore().get(prefix(identity) + id);
+  },
+  async recent(identity) {
+    return getStore().recentReflections(prefix(identity));
   }
 };

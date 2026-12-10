@@ -1,0 +1,7 @@
+{
+  "name": "featherweight-journal-browser-test",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node browser.mjs" },
+  "devDependencies": { "playwright": "1.65.2" }
+}

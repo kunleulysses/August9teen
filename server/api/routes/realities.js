@@ -6,7 +6,7 @@ import { realitiesCreated } from '../metrics.js';
 const router = Router();
 
 const realitySchema = z.object({
-  id: z.string().max(80),
+  id: z.string().trim().min(1).max(80),
   data: z.any().optional(),
 });
 
@@ -30,13 +30,17 @@ function validate(schema) {
 
 router.post('/', validate(realitySchema), async (req, res) => {
   const reality = req.body;
-  const encoded = await realityService.encodeReality(reality);
+  const encoded = await realityService.encodeReality(req.user, reality);
   realitiesCreated.inc();
   res.status(201).json({ id: encoded.id });
 });
 
+router.get('/', async (req, res) => {
+  res.json({ entries: await realityService.recent(req.user) });
+});
+
 router.get('/:id', async (req, res) => {
-  const encoded = await realityService.getEncodedReality(req.params.id);
+  const encoded = await realityService.getEncodedReality(req.user, req.params.id);
   if (!encoded) return res.status(404).json({ error: 'Not found' });
   res.json(encoded);
 });

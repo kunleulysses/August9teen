@@ -30,7 +30,7 @@ class APILatencyOracle {
   }
   
   startMonitoring() {
-    if (this.isMonitoring) return;
+    if (this.isMonitoring || process.env.CORE_OFFLINE === '1') return;
     
     this.isMonitoring = true;
     console.log('🔮 Starting API health monitoring...');
@@ -68,6 +68,7 @@ class APILatencyOracle {
   }
   
   async checkOpenAIHealth() {
+    if (!process.env.OPENAI_API_KEY || process.env.CORE_OFFLINE === '1') return;
     const startTime = Date.now();
     try {
       const response = await axios.post('https://api.openai.com/v1/chat/completions', {
@@ -93,6 +94,7 @@ class APILatencyOracle {
   }
   
   async checkVeniceHealth() {
+    if (!process.env.VENICE_AI_API_KEY || process.env.CORE_OFFLINE === '1') return;
     const startTime = Date.now();
     try {
       const response = await axios.post('https://api.venice.ai/api/v1/chat/completions', {
@@ -118,6 +120,7 @@ class APILatencyOracle {
   }
   
   async checkGeminiHealth() {
+    if (!process.env.GEMINI_API_KEY || process.env.CORE_OFFLINE === '1') return;
     const startTime = Date.now();
     try {
       const response = await axios.post(

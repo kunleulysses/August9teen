@@ -59,6 +59,17 @@ export class PostgresStore {
     return rows.map(r => r.value);
   }
 
+  async recentReflections(prefix) {
+    await this.ready;
+    const { rows } = await this.pool.query(
+      `SELECT value->>'id' AS id, value->>'originalRealityId' AS title,
+              (value->>'createdAt')::bigint AS "createdAt"
+         FROM consciousness_kv WHERE id LIKE $1 ORDER BY "createdAt" DESC, id DESC LIMIT 50`,
+      [prefix + '%']
+    );
+    return rows.map(row => ({ ...row, createdAt: Number(row.createdAt) }));
+  }
+
   async close() {
     await this.pool.end();
   }

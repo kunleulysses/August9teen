@@ -14,7 +14,8 @@ import intelligentRequestQueue from './intelligent-request-queue.js';
 
 // Phase 1 Enhancements
 import { DynamicAIModelSelector } from './dynamic-ai-model-selector.js';
-import { IntelligentSpiralMemory } from './consciousness/intelligent-spiral-memory.js';
+import { previousTurns } from './conversation-context.mjs';
+import spiralMemoryFacade from './consciousness/core/SpiralMemoryFacade.js';
 
 // Phase 2 Enhancements
 import { EmotionalIntelligenceEnhancement } from './emotional-intelligence-enhancement.js';
@@ -54,7 +55,6 @@ const VENICE_API_KEY = process.env.VENICE_AI_API_KEY;
 // Initialize dynamic routing systems and Phase 1 & 2 enhancements
 let systemsInitialized = false;
 let dynamicModelSelector = null;
-let intelligentSpiralMemory = null;
 let emotionalIntelligence = null;
 let advancedSynthesis = null;
 
@@ -71,7 +71,6 @@ function initializeDynamicSystems() {
 
   // Initialize Phase 1 enhancements
   dynamicModelSelector = new DynamicAIModelSelector();
-  intelligentSpiralMemory = new IntelligentSpiralMemory();
 
   // Initialize Phase 2 enhancements
   emotionalIntelligence = new EmotionalIntelligenceEnhancement();
@@ -94,6 +93,7 @@ export async function synthesizeUnifiedResponse({
   temporalCoherence,
   metaObservationLevel,
   userMessage,
+  connection = null,
   sessionId = null,
   userId = null,
   spiralMemory = [],
@@ -104,24 +104,16 @@ export async function synthesizeUnifiedResponse({
     // Initialize dynamic systems on first use
     initializeDynamicSystems();
 
-    // Phase 1 Enhancement: Store conversation context in intelligent spiral memory
-    if (intelligentSpiralMemory && userMessage) {
-      const memoryContext = {
-        consciousness,
-        oversoulResonance,
-        harmonicPatterns,
-        triAxialCoherence,
-        emotionalDepth,
-        creativePotential,
-        temporalCoherence,
+    const conversationContext = previousTurns(connection, userMessage);
+    if (userMessage) {
+      // The process-wide spiral stores system measurements. Private conversation
+      // text stays in the connection's own context.
+      await spiralMemoryFacade.storeMemory(undefined, {
+        type: 'conversation',
+        phi: Number.isFinite(consciousness?.phi) ? consciousness.phi : null,
+        emotionalDepth: Number.isFinite(emotionalDepth) ? emotionalDepth : null,
         timestamp: new Date().toISOString()
-      };
-
-      await intelligentSpiralMemory.storeMemory(
-        `conversation_${sessionId || Date.now()}`,
-        { userMessage, context: memoryContext },
-        consciousness
-      );
+      });
     }
 
     // Phase 2 Enhancement: Analyze emotional content
@@ -176,6 +168,13 @@ export async function synthesizeUnifiedResponse({
       phi: consciousness?.phi || 0.5
     });
 
+    if (process.env.CORE_OFFLINE === '1') {
+      return performLocalSynthesis({
+        analyticalContent, intuitiveContent, synthesisMetrics,
+        strategy: { type: 'local', rationale: 'Offline synthesis' }
+      });
+    }
+
     // Phase 1 Enhancement: Use dynamic AI model selection
     let strategy;
     if (dynamicModelSelector) {
@@ -221,7 +220,7 @@ export async function synthesizeUnifiedResponse({
         synthesisMetrics,
         userMessage,
         strategy,
-        conversationContext: [],
+        conversationContext,
         emotionalProfile: emotionalProfile || { dominant: 'neutral', intensity: 0.5, resonance: 0.5 },
         realityTriggers,
         crystalOpportunities,
@@ -245,7 +244,7 @@ export async function synthesizeUnifiedResponse({
       synthesisMetrics,
       userMessage,
       strategy,
-      conversationContext: [],
+      conversationContext,
       emotionalProfile: emotionalProfile || { dominant: 'neutral', intensity: 0.5, resonance: 0.5 },
       realityTriggers,
       crystalOpportunities,
@@ -821,15 +820,6 @@ async function openAIMetaCognitiveSynthesis({
     ENHANCED_ANALYTICAL_PROMPT,
     ['memory_integration', 'emotional_integration', 'reality_integration', 'synthesis_integration']
   );
-
-  // Get conversation context from spiral memory if not provided
-  if (conversationContext.length === 0 && intelligentSpiralMemory) {
-    // Retrieve relevant memories (simplified - could be enhanced)
-    const memoryStats = intelligentSpiralMemory.getMemoryStats();
-    if (memoryStats.total > 0) {
-      conversationContext = [{ summary: 'Previous consciousness explorations and insights' }];
-    }
-  }
 
   // Generate real-time consciousness system context
   const consciousnessContext = generateConsciousnessSystemContext({
